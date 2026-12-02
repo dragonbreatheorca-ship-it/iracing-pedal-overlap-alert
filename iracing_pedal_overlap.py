@@ -19,6 +19,8 @@ Setup (Windows):
   python iracing_pedal_overlap.py
 
 Notes:
+  * By default the physical pedal values (ThrottleRaw / BrakeRaw) are used, so
+    iRacing's automatic throttle blip on downshifts does not cause alerts.
   * "Applied" means a pedal rises above a small activation level (default 2%)
     so pedal noise/deadzone doesn't cause false triggers.
   * After an alert, the next one can only fire after the overlap is released
@@ -155,6 +157,7 @@ class App:
         self.threshold_var = tk.StringVar(value=DEFAULT_THRESHOLD)
         self.cooldown_var = tk.StringVar(value=DEFAULT_COOLDOWN)
         self.enabled_var = tk.BooleanVar(value=True)
+        self.raw_var = tk.BooleanVar(value=True)
         self.status_var = tk.StringVar(value="Waiting for iRacing...")
         self.last_event_var = tk.StringVar(value="Last alert: none")
         self.alert_count = 0
@@ -202,6 +205,11 @@ class App:
             ttk.Button(btns, text=label, command=lambda k=key: self.player.play(k)
                        ).pack(side="left", padx=2)
 
+        ttk.Checkbutton(
+            frm, text="Use raw pedal input (ignores auto-blip on downshifts)",
+            variable=self.raw_var
+        ).grid(row=7, column=0, columnspan=3, sticky="w", **pad)
+
         self.root.attributes("-topmost", True)
 
     # ---- iRacing connection ------------------------------------------------
@@ -225,8 +233,16 @@ class App:
         now = time.time()
         if self._ensure_connection(now):
             try:
-                throttle = float(self.ir["Throttle"] or 0.0)
-                brake = float(self.ir["Brake"] or 0.0)
+                throttle = brake = None
+                if self.raw_var.get():
+                    # Physical pedal position: unaffected by the sim's auto-blip.
+                    throttle = self.ir["ThrottleRaw"]
+                    brake = self.ir["BrakeRaw"]
+                if throttle is None or brake is None:
+                    throttle = self.ir["Throttle"]
+                    brake = self.ir["Brake"]
+                throttle = float(throttle or 0.0)
+                brake = float(brake or 0.0)
             except Exception:
                 throttle = brake = 0.0
 
